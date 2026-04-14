@@ -44,6 +44,7 @@ pub struct GitProxySyncApp {
     keep_in_background_on_close: bool,
     tray_running: bool,
     close_request_in_progress: bool,
+    status_overlay_collapsed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +69,8 @@ struct StatusOverlayModel {
     fg: Color32,
     close_chip: StatusChipModel,
     tray_chip: StatusChipModel,
+    details_visible: bool,
+    toggle_label: &'static str,
 }
 
 impl GitProxySyncApp {
@@ -102,6 +105,7 @@ impl GitProxySyncApp {
             keep_in_background_on_close: true,
             tray_running,
             close_request_in_progress: false,
+            status_overlay_collapsed: false,
         }
     }
 
@@ -317,42 +321,77 @@ impl GitProxySyncApp {
             fg,
             close_chip,
             tray_chip,
+            details_visible: !self.status_overlay_collapsed,
+            toggle_label: if self.status_overlay_collapsed {
+                "Click to expand"
+            } else {
+                "Click to collapse"
+            },
         }
     }
 
-    fn draw_status_overlay(&self, ctx: &egui::Context) {
+    fn toggle_status_overlay(&mut self) {
+        self.status_overlay_collapsed = !self.status_overlay_collapsed;
+    }
+
+    fn draw_status_overlay(&mut self, ctx: &egui::Context) {
         let model = self.status_overlay_model();
 
         egui::Area::new(egui::Id::new("status_overlay"))
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-18.0, -18.0))
             .show(ctx, |ui| {
-                ui.set_max_width(320.0);
-                egui::Frame::group(ui.style())
+                ui.set_max_width(if model.details_visible { 320.0 } else { 240.0 });
+                let overlay = egui::Frame::group(ui.style())
                     .fill(model.bg)
                     .stroke(Stroke::new(1.0, CARD_BORDER))
                     .rounding(egui::Rounding::same(16.0))
                     .inner_margin(egui::Margin::symmetric(16.0, 14.0))
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            chip(ui, model.close_chip.label, model.close_chip.bg, model.close_chip.fg);
+                            ui.label(
+                                RichText::new(model.title)
+                                    .size(12.0)
+                                    .strong()
+                                    .color(model.fg),
+                            );
                             chip(ui, model.tray_chip.label, model.tray_chip.bg, model.tray_chip.fg);
                         });
-                        ui.add_space(10.0);
+                        ui.add_space(6.0);
                         ui.label(
-                            RichText::new(model.title)
+                            RichText::new(model.toggle_label)
                                 .size(12.0)
-                                .strong()
                                 .color(model.fg),
                         );
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new(model.message)
-                                .size(14.0)
-                                .strong()
-                                .color(model.fg),
-                        );
+
+                        if model.details_visible {
+                            ui.add_space(10.0);
+                            ui.horizontal_wrapped(|ui| {
+                                chip(
+                                    ui,
+                                    model.close_chip.label,
+                                    model.close_chip.bg,
+                                    model.close_chip.fg,
+                                );
+                            });
+                            ui.add_space(10.0);
+                            ui.label(
+                                RichText::new(model.message)
+                                    .size(14.0)
+                                    .strong()
+                                    .color(model.fg),
+                            );
+                        }
                     });
+
+                let response = ui.interact(
+                    overlay.response.rect,
+                    ui.id().with("status_overlay_toggle"),
+                    egui::Sense::click(),
+                );
+                if response.clicked() {
+                    self.toggle_status_overlay();
+                }
             });
     }
 
@@ -675,6 +714,7 @@ mod tests {
             keep_in_background_on_close,
             tray_running,
             close_request_in_progress: false,
+            status_overlay_collapsed: false,
         }
     }
 
@@ -694,6 +734,8 @@ mod tests {
         assert_eq!(model.message, "Background tray process started");
         assert_eq!(model.close_chip.label, "Close -> Tray");
         assert_eq!(model.tray_chip.label, "Tray Running");
+        assert!(model.details_visible);
+        assert_eq!(model.toggle_label, "Click to collapse");
     }
 
     #[test]
@@ -705,6 +747,7 @@ mod tests {
         assert_eq!(model.fg, INFO_FG);
         assert_eq!(model.close_chip.label, "Close -> Exit");
         assert_eq!(model.tray_chip.label, "GUI Only");
+        assert!(model.details_visible);
     }
 
     #[test]
@@ -721,5 +764,16 @@ mod tests {
         assert_eq!(model.bg, ERROR_BG);
         assert_eq!(model.fg, ERROR_FG);
         assert_eq!(model.message, "Tray process did not become ready in time");
+    }
+
+    #[test]
+    fn status_overlay_toggle_hides_details_when_collapsed() {
+        let mut app = overlay_app(StatusTone::Info, "Ready", true, false);
+
+        app.toggle_status_overlay();
+        let model = app.status_overlay_model();
+
+        assert!(!model.details_visible);
+        assert_eq!(model.toggle_label, "Click to expand");
     }
 }
