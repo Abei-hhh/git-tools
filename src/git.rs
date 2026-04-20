@@ -1,3 +1,5 @@
+//! Git global configuration helpers for proxy and identity management.
+
 use std::process::Command;
 
 use anyhow::{anyhow, Context, Result};

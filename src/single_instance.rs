@@ -1,8 +1,6 @@
-use std::{
-    ffi::OsStr,
-    os::windows::ffi::OsStrExt,
-    ptr,
-};
+//! Windows mutex-based single-instance guard for the application.
+
+use std::{ffi::OsStr, os::windows::ffi::OsStrExt, ptr};
 
 use anyhow::{anyhow, Result};
 use windows_sys::Win32::{
@@ -11,7 +9,7 @@ use windows_sys::Win32::{
     System::Threading::CreateMutexW,
 };
 
-pub const APP_INSTANCE_NAME: &str = "Local\\git-proxy-sync-single-instance";
+pub const APP_INSTANCE_NAME: &str = "Local\\git-tool-single-instance";
 
 /// Process-wide single instance guard implemented with a named Windows mutex.
 pub struct SingleInstance {
@@ -24,13 +22,8 @@ impl SingleInstance {
     /// Returns `Ok(None)` when another process already owns the mutex.
     pub fn acquire(name: &str) -> Result<Option<Self>> {
         let wide_name = to_wide(name);
-        let handle = unsafe {
-            CreateMutexW(
-                ptr::null::<SECURITY_ATTRIBUTES>(),
-                0,
-                wide_name.as_ptr(),
-            )
-        };
+        let handle =
+            unsafe { CreateMutexW(ptr::null::<SECURITY_ATTRIBUTES>(), 0, wide_name.as_ptr()) };
 
         if handle.is_null() {
             return Err(anyhow!("CreateMutexW failed with error code {}", unsafe {

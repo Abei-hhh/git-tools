@@ -1,9 +1,6 @@
-use std::{
-    ffi::OsStr,
-    os::windows::ffi::OsStrExt,
-    ptr,
-    time::Duration,
-};
+//! Windows named event wrapper for cross-process readiness signaling.
+
+use std::{ffi::OsStr, os::windows::ffi::OsStrExt, ptr, time::Duration};
 
 use anyhow::{anyhow, Result};
 use windows_sys::Win32::{
@@ -12,7 +9,7 @@ use windows_sys::Win32::{
     System::Threading::{CreateEventW, SetEvent, WaitForSingleObject},
 };
 
-pub const APP_TRAY_READY_EVENT_NAME: &str = "Local\\git-proxy-sync-tray-ready";
+pub const APP_TRAY_READY_EVENT_NAME: &str = "Local\\git-tool-tray-ready";
 
 pub struct NamedEvent {
     handle: HANDLE,
@@ -21,14 +18,8 @@ pub struct NamedEvent {
 impl NamedEvent {
     pub fn create(name: &str) -> Result<Self> {
         let wide_name = to_wide(name);
-        let handle = unsafe {
-            CreateEventW(
-                ptr::null::<SECURITY_ATTRIBUTES>(),
-                1,
-                0,
-                wide_name.as_ptr(),
-            )
-        };
+        let handle =
+            unsafe { CreateEventW(ptr::null::<SECURITY_ATTRIBUTES>(), 1, 0, wide_name.as_ptr()) };
 
         if handle.is_null() {
             return Err(anyhow!("CreateEventW failed with error code {}", unsafe {
@@ -91,7 +82,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .expect("system clock should be after unix epoch")
             .as_nanos();
-        let event = NamedEvent::create(&format!("Local\\git-proxy-sync-test-{timestamp}"))
+        let event = NamedEvent::create(&format!("Local\\git-tool-test-{timestamp}"))
             .expect("named event should be created");
 
         assert!(!event

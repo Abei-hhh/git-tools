@@ -1,5 +1,5 @@
 [package]
-name = "git-proxy-sync"
+name = "git-tool"
 version = "0.1.0"
 edition = "2021"
 description = "Windows application for syncing system proxy settings to Git and editing Git global identity settings"

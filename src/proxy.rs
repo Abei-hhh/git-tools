@@ -1,9 +1,8 @@
+//! Windows proxy state readers and parsers for Git-compatible settings.
+
 use anyhow::{Context, Result};
 use std::fmt;
-use winreg::{
-    enums::HKEY_CURRENT_USER,
-    RegKey,
-};
+use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
 /// Git global proxy values derived from the current Windows proxy configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,16 +31,14 @@ impl SystemProxyState {
             Self::Disabled => "disabled".to_string(),
             Self::Manual(config) => format!(
                 "manual(http={:?}, https={:?})",
-                config.http_proxy,
-                config.https_proxy
+                config.http_proxy, config.https_proxy
             ),
             Self::UnsupportedAuto {
                 auto_detect,
                 auto_config_url,
             } => format!(
                 "unsupported-auto(auto_detect={}, auto_config_url={:?})",
-                auto_detect,
-                auto_config_url
+                auto_detect, auto_config_url
             ),
         }
     }
@@ -55,8 +52,12 @@ pub fn read_system_proxy_state() -> Result<SystemProxyState> {
         .context("failed to open Internet Settings registry key")?;
 
     let proxy_enable: u32 = internet_settings.get_value("ProxyEnable").unwrap_or(0);
-    let proxy_server: String = internet_settings.get_value("ProxyServer").unwrap_or_default();
-    let auto_config_url: String = internet_settings.get_value("AutoConfigURL").unwrap_or_default();
+    let proxy_server: String = internet_settings
+        .get_value("ProxyServer")
+        .unwrap_or_default();
+    let auto_config_url: String = internet_settings
+        .get_value("AutoConfigURL")
+        .unwrap_or_default();
     let auto_detect: u32 = internet_settings.get_value("AutoDetect").unwrap_or(0);
 
     if proxy_enable == 1 {
@@ -97,7 +98,11 @@ fn parse_manual_proxy(raw: &str) -> Option<GitProxyConfig> {
     let mut https_proxy = None;
     let mut socks_proxy = None;
 
-    for part in raw.split(';').map(str::trim).filter(|part| !part.is_empty()) {
+    for part in raw
+        .split(';')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+    {
         let Some((key, value)) = part.split_once('=') else {
             let proxy = normalize_proxy_url(part, "http");
             if http_proxy.is_none() {
@@ -171,14 +176,24 @@ mod tests {
     #[test]
     fn falls_back_to_socks_proxy() {
         let config = parse_manual_proxy("socks=127.0.0.1:1080").unwrap();
-        assert_eq!(config.http_proxy.as_deref(), Some("socks5h://127.0.0.1:1080"));
-        assert_eq!(config.https_proxy.as_deref(), Some("socks5h://127.0.0.1:1080"));
+        assert_eq!(
+            config.http_proxy.as_deref(),
+            Some("socks5h://127.0.0.1:1080")
+        );
+        assert_eq!(
+            config.https_proxy.as_deref(),
+            Some("socks5h://127.0.0.1:1080")
+        );
     }
 
     #[test]
     fn keeps_explicit_scheme() {
-        let config = parse_manual_proxy("http=http://127.0.0.1:7890;https=socks5://127.0.0.1:1080").unwrap();
+        let config =
+            parse_manual_proxy("http=http://127.0.0.1:7890;https=socks5://127.0.0.1:1080").unwrap();
         assert_eq!(config.http_proxy.as_deref(), Some("http://127.0.0.1:7890"));
-        assert_eq!(config.https_proxy.as_deref(), Some("socks5://127.0.0.1:1080"));
+        assert_eq!(
+            config.https_proxy.as_deref(),
+            Some("socks5://127.0.0.1:1080")
+        );
     }
 }

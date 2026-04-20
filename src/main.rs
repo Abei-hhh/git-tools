@@ -1,13 +1,16 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+//! Application entry point and mode dispatch for GUI, tray, and background workers.
+
 #[cfg(not(windows))]
-compile_error!("git-proxy-sync only supports Windows.");
+compile_error!("git-tool only supports Windows.");
 
 mod app;
 mod git;
 mod logger;
 mod named_event;
 mod proxy;
+mod repo;
 mod single_instance;
 
 use std::{
@@ -62,7 +65,10 @@ fn sync_once(state: &mut SyncState) {
 
             if changed || retry_due {
                 if changed {
-                    logger::info(&format!("detected proxy state change: {}", current.describe()));
+                    logger::info(&format!(
+                        "detected proxy state change: {}",
+                        current.describe()
+                    ));
                 } else {
                     logger::info("retrying git proxy sync after previous failure");
                 }
@@ -105,20 +111,20 @@ fn run_background() -> Result<()> {
         }
     };
 
-    logger::info("git-proxy-sync background mode started");
+    logger::info("git-tool background mode started");
     let stop_flag = Arc::new(AtomicBool::new(false));
     run_sync_loop(stop_flag);
     Ok(())
 }
 
 fn run_gui() -> Result<()> {
-    logger::info("git-proxy-sync GUI mode started");
+    logger::info("git-tool GUI mode started");
 
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size([720.0, 560.0])
-        .with_min_inner_size([640.0, 480.0])
+        .with_inner_size([1280.0, 820.0])
+        .with_min_inner_size([980.0, 640.0])
         .with_resizable(true)
-        .with_title("Git Proxy Sync");
+        .with_title("git-tool");
 
     match load_window_icon() {
         Ok(icon) => {
@@ -137,7 +143,7 @@ fn run_gui() -> Result<()> {
     };
 
     eframe::run_native(
-        "Git Proxy Sync",
+        "git-tool",
         options,
         Box::new(|cc| Ok(Box::new(app::GitProxySyncApp::new(cc)))),
     )
@@ -167,10 +173,10 @@ fn run_tray() -> Result<()> {
         }
     };
 
-    logger::info("git-proxy-sync tray mode started");
+    logger::info("git-tool tray mode started");
 
-    let mut tray = TrayItem::new("Git Proxy Sync", load_tray_icon())
-        .context("failed to create system tray icon")?;
+    let mut tray =
+        TrayItem::new("git-tool", load_tray_icon()).context("failed to create system tray icon")?;
 
     let stop_flag = Arc::new(AtomicBool::new(false));
     let worker_flag = Arc::clone(&stop_flag);
@@ -178,7 +184,7 @@ fn run_tray() -> Result<()> {
         run_sync_loop(worker_flag);
     });
 
-    tray.add_label("Git Proxy Sync")
+    tray.add_label("git-tool")
         .context("failed to add tray label")?;
 
     let open_gui_requested = Arc::new(AtomicBool::new(false));
@@ -267,8 +273,6 @@ fn load_window_icon() -> Result<egui::IconData> {
 }
 
 fn run() -> Result<()> {
-    logger::init()?;
-
     match env::args().nth(1).as_deref() {
         Some(MODE_BACKGROUND) => run_background(),
         Some(MODE_TRAY) => run_tray(),
@@ -281,8 +285,10 @@ fn run() -> Result<()> {
 }
 
 fn main() {
+    let _ = logger::init();
+    logger::install_panic_hook();
+
     if let Err(error) = run() {
-        let _ = logger::init();
         logger::error(&format!("fatal error: {error:#}"));
     }
 }
