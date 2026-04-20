@@ -1,235 +1,488 @@
-# git-proxy-sync
+# git-tool
 
-`git-proxy-sync` 是一个仅面向 Windows 的桌面工具，目标很直接：
+Language / 语言: [简体中文](#zh-cn) | [English](#en)
 
-1. 读取当前 Windows 系统代理设置，并同步到 Git 全局 `http.proxy` / `https.proxy`
-2. 提供图形界面，编辑 Git 全局 `user.name` 和 `user.email`
+---
 
-它不是一个通用代理管理器，也不尝试解析 PAC。它只解决一个现实问题：让 Git 配置跟着系统代理走，少做重复劳动，少留脏配置。
+<a id="zh-cn"></a>
 
-## 主要功能
+## 简体中文
 
-- 读取 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Internet Settings`
-- 将 Windows 手动代理映射为 Git 全局代理配置
-- 当系统代理关闭时，自动清理 Git 里的代理配置
-- 当检测到 PAC / WPAD 时，不做错误猜测，直接清理 Git 代理配置
-- 提供 GUI 编辑 Git 全局身份信息
-- 支持托盘模式，关闭窗口后可驻留到系统托盘
-- 提供右下角悬浮状态面板，并支持点击折叠 / 展开
-- 写运行日志到 `%LOCALAPPDATA%\git-proxy-sync\sync.log`
+切换语言: [English](#en)
 
-## 运行模式
+### 项目简介
 
-程序支持 3 种运行模式：
+`git-tool` 是一个仅面向 Windows 的 Rust 桌面工具，目标很直接:
 
-- `--gui`
-  默认模式，打开图形界面
-- `--background`
-  无窗口后台轮询系统代理并同步到 Git
-- `--tray`
-  启动系统托盘图标，在后台持续同步代理，并提供菜单操作
+- 扫描指定盘符中的 Git 仓库
+- 查看仓库的本地分支、远程仓库、提交记录和文件变更
+- 批量清理扫描结果中的远程仓库配置
+- 编辑全局 Git 身份信息
+- 读取 Windows 系统代理并同步到 Git 全局代理
+- 支持托盘驻留、主题切换和中英文界面
 
-常见启动方式：
+这个项目不是通用 Git 客户端，也不试图解析 PAC 脚本。它重点解决两个现实问题:
 
-```powershell
-git-proxy-sync.exe
-git-proxy-sync.exe --gui
-git-proxy-sync.exe --background
-git-proxy-sync.exe --tray
-```
+- 在本机快速盘点和检查多个 Git 仓库
+- 让 Git 全局代理跟随 Windows 手动代理设置
 
-## 当前界面行为
+### 当前功能
 
-GUI 目前包含 3 个主要卡片区：
+#### 仓库扫描与浏览
 
+- 左上角选择盘符后执行扫描
+- 扫描结果在左侧列表展示，支持单选、全选、反选
+- 可批量删除选中仓库的所有远程仓库配置
+- 右侧展示当前仓库详情，包括:
+  - 仓库名称、路径、当前分支
+  - 本地分支列表
+  - 远程仓库列表
+  - 本地提交历史
+  - 远程跟踪提交历史
+  - 选中提交后的文件变更列表
+  - 选中文件后的补丁详情
+
+#### 设置面板
+
+- `Preferences`
+  - 中英文切换
+  - Light / Dark 主题切换
 - `Git Identity`
-  编辑并保存 Git 全局 `user.name`、`user.email`
+  - 编辑全局 `user.name`
+  - 编辑全局 `user.email`
 - `Proxy Synchronization`
-  查看当前解析后的系统代理，手动触发同步或刷新状态
+  - 读取当前 Windows 代理状态
+  - 手动同步 Git 全局 `http.proxy` / `https.proxy`
 - `Runtime Mode`
-  控制关闭窗口时是直接退出，还是转入托盘后台运行
+  - 关闭窗口时直接退出
+  - 关闭窗口时转入托盘后台
+  - 手动启动托盘进程
 
-右下角有一个固定悬浮状态块：
+#### 运行与日志
 
-- 展示当前状态级别：`STATUS` / `SUCCESS` / `ERROR`
-- 展示当前状态消息
-- 展示运行标签：`Close -> Tray` / `Close -> Exit`、`Tray Running` / `GUI Only`
-- 点击整个悬浮块可以折叠或展开
+- 支持 `GUI`、`Tray`、`Background` 三种模式
+- 右下角状态浮层显示当前状态和托盘行为
+- 内置 panic hook，崩溃时会把 `thread`、`location`、`payload` 和 `backtrace` 写入日志
 
-## 代理同步规则
+### 界面工作流
 
-### 支持的代理形式
+1. 选择一个盘符
+2. 点击 `Scan Drive`
+3. 在左侧仓库列表中切换目标仓库
+4. 在右侧顶部查看仓库信息和远程配置
+5. 在下方切换本地或远程提交记录
+6. 选中提交后查看文件变更
+7. 选中文件后查看补丁详情
+8. 需要批量清理远程时，勾选多个仓库后执行 `Delete remotes`
 
-- 单个地址，例如：`127.0.0.1:7890`
-- 按协议拆分的地址，例如：`http=127.0.0.1:7890;https=127.0.0.1:7891`
-- `socks` 地址，会被映射为 `socks5h://`
-- 已经带协议头的地址，例如：`http://...`、`socks5://...`
+### 运行模式
 
-### 不支持的代理形式
+- `git-tool.exe`
+  - 默认 GUI 模式
+- `git-tool.exe --gui`
+  - 显式启动 GUI
+- `git-tool.exe --tray`
+  - 启动托盘进程并在后台轮询同步代理
+- `git-tool.exe --background`
+  - 启动无界面的后台同步模式
 
-- PAC（`AutoConfigURL`）
-- WPAD / 自动检测（`AutoDetect`）
+### 代理同步规则
 
-遇到不支持的自动代理模式时，程序不会尝试“猜”出 Git 该怎么配，而是直接清理 Git 代理配置，避免写入错误值。
+支持:
 
-### 写入的 Git 配置
+- 单个代理地址，例如 `127.0.0.1:7890`
+- 分协议代理，例如 `http=127.0.0.1:7890;https=127.0.0.1:7891`
+- `socks=` 代理，自动映射为 `socks5h://`
+- 已带协议头的地址，例如 `http://...`、`socks5://...`
 
-- `http.proxy`
-- `https.proxy`
-- `user.name`
-- `user.email`
+不支持:
 
-注意：程序只操作 Git **全局配置**，不碰仓库局部配置。
+- PAC
+- WPAD / Auto Detect
 
-## 构建与运行
+检测到 PAC 或 WPAD 时，程序不会猜测 Git 代理配置，而是清理 Git 全局代理，避免把错误值写进去。
 
-### 环境要求
+### 构建与运行
+
+#### 环境要求
 
 - Windows
-- Rust 工具链
-- `git` 可执行文件在 `PATH` 中
+- Rust toolchain
+- `git` 已安装并可从 `PATH` 调用
 
-### 开发构建
+#### 开发构建
 
 ```powershell
 cargo build
 ```
 
-### 发布构建
+#### Release 构建
 
 ```powershell
 cargo build --release
 ```
 
-发布产物路径：
+默认产物:
 
 ```text
-target\release\git-proxy-sync.exe
+target\release\git-tool.exe
 ```
 
-### 直接运行
+#### 直接运行
 
 ```powershell
 cargo run
 ```
 
-这会运行 `debug` 版本。
-
-### 运行 release 版本
+#### 运行 release 版本
 
 ```powershell
 cargo run --release
 ```
 
-或者：
+### 测试
 
-```powershell
-cargo build --release
-.\target\release\git-proxy-sync.exe
-```
-
-注意：`cargo build --release` 只负责编译，不会自动启动程序。
-
-## 测试
-
-运行全部测试：
+运行全部测试:
 
 ```powershell
 cargo test
 ```
 
-当前测试覆盖了这些核心逻辑：
+当前测试主要覆盖:
 
 - 代理字符串解析
+- Git 输出解析
 - 命名事件同步
-- 内嵌图标解码
-- 悬浮状态面板模型与折叠逻辑
+- 仓库扫描
+- 状态浮层逻辑
+- 图标解码
 
-## 日志
+### 日志
 
-日志文件位置：
+日志文件位置:
 
 ```text
-%LOCALAPPDATA%\git-proxy-sync\sync.log
+%LOCALAPPDATA%\git-tool\sync.log
 ```
 
-日志会记录：
+日志记录内容包括:
 
 - GUI / Tray / Background 启动
-- 代理变化检测
-- Git 代理同步结果
-- 托盘启动与退出
+- Windows 代理状态读取与同步结果
+- Git 身份信息保存
+- 托盘切换过程
 - 关键错误信息
+- panic 崩溃信息和回溯
 
-## 项目文件说明
+### 项目结构
 
-### 根目录文件
+```text
+.
+├─ assets/
+│  ├─ app.ico
+│  ├─ app.png
+│  └─ git.svg
+├─ src/
+│  ├─ app/
+│  │  ├─ actions.rs
+│  │  ├─ background.rs
+│  │  ├─ cards.rs
+│  │  ├─ core.rs
+│  │  ├─ layout.rs
+│  │  ├─ repository_ui.rs
+│  │  ├─ runtime.rs
+│  │  ├─ tests.rs
+│  │  └─ widgets.rs
+│  ├─ repo/
+│  │  └─ parsing.rs
+│  ├─ app.rs
+│  ├─ git.rs
+│  ├─ logger.rs
+│  ├─ main.rs
+│  ├─ named_event.rs
+│  ├─ proxy.rs
+│  ├─ repo.rs
+│  └─ single_instance.rs
+├─ vendor/
+│  └─ tray-item/
+├─ build.rs
+├─ Cargo.toml
+└─ README.md
+```
+
+### 关键文件说明
 
 | 文件 | 作用 |
 | --- | --- |
-| `Cargo.toml` | 项目依赖、包信息、补丁依赖配置 |
-| `Cargo.lock` | 依赖锁定文件，保证构建结果稳定 |
-| `build.rs` | 构建时生成图标资源，并编译 Windows 资源 |
-| `.gitignore` | 排除 `target/`、编辑器文件和无关环境文件 |
-| `README.md` | 项目说明文档 |
+| `build.rs` | 从 `assets/git.svg` 生成 PNG / ICO，并编译 Windows 资源 |
+| `src/main.rs` | 程序入口，负责 GUI / Tray / Background 分发、托盘菜单和后台轮询 |
+| `src/app.rs` | GUI 状态定义和子模块装配 |
+| `src/app/layout.rs` | 顶部工具栏、左右布局和主界面结构 |
+| `src/app/repository_ui.rs` | 仓库详情、提交列表、文件变更和补丁视图 |
+| `src/app/cards.rs` | 设置页卡片和右下角状态浮层 |
+| `src/app/actions.rs` | 扫描仓库、加载详情、分支切换、批量删远程等动作 |
+| `src/app/runtime.rs` | 字体、主题、托盘就绪检测等运行时辅助逻辑 |
+| `src/repo.rs` | Git 仓库扫描、仓库详情读取、提交和 diff 加载 |
+| `src/repo/parsing.rs` | Git 命令输出解析 |
+| `src/git.rs` | Git 全局身份和代理配置读写 |
+| `src/proxy.rs` | Windows 注册表代理读取与 Git 代理映射 |
+| `src/logger.rs` | 文件日志与 panic 崩溃日志写入 |
+| `src/single_instance.rs` | 保证托盘 / 后台进程单实例 |
+| `src/named_event.rs` | GUI 与托盘进程之间的命名事件同步 |
 
-### `assets/`
-
-| 文件 | 作用 |
-| --- | --- |
-| `assets/git.svg` | 原始 SVG 图标源文件 |
-| `assets/app.png` | GUI 窗口内嵌图标 |
-| `assets/app.ico` | Windows 可执行文件与托盘资源图标 |
-
-### `src/`
-
-| 文件 | 作用 |
-| --- | --- |
-| `src/main.rs` | 程序入口；模式分发；后台轮询同步；托盘菜单；窗口图标加载 |
-| `src/app.rs` | GUI 界面逻辑；身份配置卡片；代理同步卡片；运行模式卡片；右下角悬浮状态面板 |
-| `src/git.rs` | Git 全局配置读写；代理写入/清理；`user.name`、`user.email` 读写 |
-| `src/proxy.rs` | 从注册表读取系统代理；解析 `ProxyServer`；把 Windows 代理映射成 Git 可用配置 |
-| `src/logger.rs` | 初始化日志目录；把运行时信息追加写入日志文件 |
-| `src/single_instance.rs` | 通过 Windows 命名互斥体保证后台/托盘单实例 |
-| `src/named_event.rs` | 通过 Windows 命名事件通知“托盘已就绪”，用于 GUI 关闭时安全切换到托盘 |
-
-### `vendor/`
-
-| 文件/目录 | 作用 |
-| --- | --- |
-| `vendor/tray-item/` | 本地 vendored 的 `tray-item` 依赖，包含当前项目实际使用的 Windows 托盘修补版本 |
-
-## 设计边界
+### 设计边界
 
 - 只支持 Windows
-- 只处理 Git 全局配置
+- 只操作 Git 全局配置，不改仓库局部配置
 - 不解析 PAC 脚本
-- 不托管系统代理本身，只做读取和同步
-- 重点是稳定、直接，不做花哨抽象
+- 不做 Git fetch / pull / push 管理
+- 仓库扫描以本地文件系统和本机 `git` 命令为基础
 
-## 常见问题
+### 后续维护建议
 
-### 1. `cargo run` 能跑，但 `cargo build --release` 看起来“没反应”
+- 保持 `src/app/` 内模块职责单一，不要再把所有 UI 逻辑塞回一个文件
+- 如果继续扩展仓库管理功能，优先扩展 `repo.rs` 的数据模型，而不是在 UI 层打补丁
+- 任何新增 Git 输出解析逻辑，都应该先补 `src/repo/parsing.rs` 测试
 
-这是正常现象：
+---
 
-- `cargo run` 会构建并运行 `debug` 版
-- `cargo build --release` 只构建 `release` 版，不会自动运行
-- 如果代码没有变化，Cargo 可能只输出 `Finished release profile`，因为它复用了缓存
+<a id="en"></a>
 
-### 2. 为什么关闭窗口后没有直接退出？
+## English
 
-如果勾选了“关闭窗口后保持托盘运行”，程序会先确保托盘进程 ready，再关闭 GUI。  
-这是为了避免用户以为程序退出了，实际后台逻辑却还没接上。
+Switch language: [简体中文](#zh-cn)
 
-### 3. 为什么检测到 PAC / WPAD 时会清空 Git 代理？
+### Overview
 
-因为程序不解析 PAC。  
-与其写入一个大概率错误的 Git 代理，不如明确清掉，让问题暴露。
+`git-tool` is a Windows-only desktop utility written in Rust. Its current scope is practical and narrow:
 
-## 后续维护建议
+- Scan a selected drive for Git repositories
+- Inspect local branches, remotes, commit history, and file diffs
+- Batch-remove remote configuration from scanned repositories
+- Edit global Git identity settings
+- Read Windows proxy settings and sync them into Git global proxy config
+- Support tray mode, theme switching, and a bilingual UI
 
-- UI 变更优先保持简单，不要把 `app.rs` 继续塞成巨型状态机
-- 代理解析逻辑改动时，先补 `proxy.rs` 的测试
-- 托盘行为改动时，优先验证 `named_event.rs` 和 `single_instance.rs` 的协作是否还成立
-- 如果未来替换托盘库，优先删除特殊情况，而不是继续给现有 workaround 打补丁
+This is not a full Git client and it does not try to interpret PAC scripts. The project focuses on two real tasks:
+
+- auditing many local Git repositories quickly
+- keeping Git global proxy settings aligned with Windows manual proxy settings
+
+### Current Features
+
+#### Repository scanning and inspection
+
+- Select a drive from the top-left toolbar and start a scan
+- Show scanned repositories in a selectable list on the left
+- Support select-all, clear-all, and invert-selection
+- Batch-delete remote configuration for selected repositories
+- Show repository details on the right, including:
+  - repository name, path, and current branch
+  - local branch list
+  - configured remotes
+  - local commit history
+  - remote-tracking commit history
+  - changed files for the selected commit
+  - patch details for the selected file
+
+#### Settings panels
+
+- `Preferences`
+  - switch between Chinese and English
+  - switch between Light and Dark themes
+- `Git Identity`
+  - edit global `user.name`
+  - edit global `user.email`
+- `Proxy Synchronization`
+  - inspect current Windows proxy state
+  - manually sync global Git `http.proxy` / `https.proxy`
+- `Runtime Mode`
+  - exit directly on close
+  - keep the app alive in the tray after close
+  - start the tray process manually
+
+#### Runtime and logging
+
+- Supports `GUI`, `Tray`, and `Background` modes
+- Includes a bottom-right status overlay for runtime feedback
+- Installs a panic hook that writes `thread`, `location`, `payload`, and `backtrace` into the log file
+
+### Main UI Flow
+
+1. Select a drive
+2. Click `Scan Drive`
+3. Pick a repository from the left list
+4. Inspect repository metadata and remotes in the top-right panel
+5. Switch between local and remote commit views
+6. Select a commit to inspect changed files
+7. Select a file to inspect patch details
+8. Use `Delete remotes` for bulk remote cleanup when needed
+
+### Runtime Modes
+
+- `git-tool.exe`
+  - default GUI mode
+- `git-tool.exe --gui`
+  - explicit GUI mode
+- `git-tool.exe --tray`
+  - starts the tray process and keeps proxy sync running in the background
+- `git-tool.exe --background`
+  - starts a headless background sync loop
+
+### Proxy Sync Rules
+
+Supported:
+
+- a single endpoint such as `127.0.0.1:7890`
+- split protocol endpoints such as `http=127.0.0.1:7890;https=127.0.0.1:7891`
+- `socks=` endpoints mapped to `socks5h://`
+- already-qualified URLs such as `http://...` or `socks5://...`
+
+Unsupported:
+
+- PAC
+- WPAD / Auto Detect
+
+When PAC or WPAD is detected, the app does not guess a Git proxy value. It clears the Git global proxy instead.
+
+### Build and Run
+
+#### Requirements
+
+- Windows
+- Rust toolchain
+- `git` available on `PATH`
+
+#### Development build
+
+```powershell
+cargo build
+```
+
+#### Release build
+
+```powershell
+cargo build --release
+```
+
+Default artifact:
+
+```text
+target\release\git-tool.exe
+```
+
+#### Run directly
+
+```powershell
+cargo run
+```
+
+#### Run release build
+
+```powershell
+cargo run --release
+```
+
+### Tests
+
+Run all tests:
+
+```powershell
+cargo test
+```
+
+Current tests mainly cover:
+
+- proxy string parsing
+- Git output parsing
+- named event synchronization
+- repository scanning
+- status overlay behavior
+- icon decoding
+
+### Logs
+
+Log file location:
+
+```text
+%LOCALAPPDATA%\git-tool\sync.log
+```
+
+The log includes:
+
+- GUI / Tray / Background startup events
+- Windows proxy reads and sync results
+- Git identity save operations
+- tray handoff events
+- important errors
+- panic crash details and backtraces
+
+### Project Structure
+
+```text
+.
+├─ assets/
+│  ├─ app.ico
+│  ├─ app.png
+│  └─ git.svg
+├─ src/
+│  ├─ app/
+│  │  ├─ actions.rs
+│  │  ├─ background.rs
+│  │  ├─ cards.rs
+│  │  ├─ core.rs
+│  │  ├─ layout.rs
+│  │  ├─ repository_ui.rs
+│  │  ├─ runtime.rs
+│  │  ├─ tests.rs
+│  │  └─ widgets.rs
+│  ├─ repo/
+│  │  └─ parsing.rs
+│  ├─ app.rs
+│  ├─ git.rs
+│  ├─ logger.rs
+│  ├─ main.rs
+│  ├─ named_event.rs
+│  ├─ proxy.rs
+│  ├─ repo.rs
+│  └─ single_instance.rs
+├─ vendor/
+│  └─ tray-item/
+├─ build.rs
+├─ Cargo.toml
+└─ README.md
+```
+
+### Key Files
+
+| File | Responsibility |
+| --- | --- |
+| `build.rs` | Generates PNG / ICO assets from `assets/git.svg` and compiles Windows resources |
+| `src/main.rs` | Entry point, mode dispatch, tray menu, and background sync loop |
+| `src/app.rs` | GUI state definitions and module wiring |
+| `src/app/layout.rs` | Top toolbar, split layout, and main screen composition |
+| `src/app/repository_ui.rs` | Repository detail panel, commit list, file changes, and patch view |
+| `src/app/cards.rs` | Settings cards and bottom-right status overlay |
+| `src/app/actions.rs` | Scan actions, detail loading, branch switching, and bulk remote removal |
+| `src/app/runtime.rs` | Fonts, theme application, and tray readiness helpers |
+| `src/repo.rs` | Repository scanning, detail loading, commits, and diffs |
+| `src/repo/parsing.rs` | Parsers for Git command output |
+| `src/git.rs` | Read/write Git global identity and proxy settings |
+| `src/proxy.rs` | Read Windows proxy state from the registry and map it into Git-friendly values |
+| `src/logger.rs` | File logging and panic crash logging |
+| `src/single_instance.rs` | Single-instance guard for tray/background mode |
+| `src/named_event.rs` | Named-event coordination between GUI and tray processes |
+
+### Constraints
+
+- Windows only
+- only touches Git global configuration
+- does not parse PAC scripts
+- does not manage fetch / pull / push workflows
+- repository inspection depends on the local filesystem and local `git` commands
+
+### Maintenance Notes
+
+- Keep responsibilities split inside `src/app/`; do not collapse everything back into one giant UI file
+- If repository management grows further, evolve the data model in `repo.rs` first instead of patching behavior in the UI layer
+- Any new Git output parsing should come with tests in `src/repo/parsing.rs`
